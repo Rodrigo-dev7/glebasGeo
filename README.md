@@ -106,6 +106,12 @@ O painel **Analise Territorial** permite ativar camadas de apoio para leitura am
 
 As camadas WMS permitem consulta por clique quando o servico publica `GetFeatureInfo`. A camada Reservas Brasil usa WMS do CNUC/MMA para exibir as unidades de conservacao em escala nacional sem carregar a base vetorial inteira no navegador.
 
+Quando o WMS do ICMBio ou do MMA falha, o painel usa as bases de visualização em `public/analise-territorial/` e indica a origem local ao lado da camada. Os arquivos GeoJSON compactados foram derivados dos shapefiles oficiais abaixo. As geometrias são simplificadas para o mapa e a validação de sobreposição do CAR continua consultando o WFS.
+
+- Embargos ICMBio e UCs federais de 18/11/2026. [Dados geoespaciais do ICMBio](https://www.gov.br/icmbio/pt-br/dados-icmbio/dados_geoespaciais/mapa-tematico-e-dados-geoestatisticos-das-unidades-de-conservacao-federais/mapa-tematico-e-dados-geoestatisticos-das-unidades-de-conservacao-federais)
+- Reservas Brasil, polígonos do CNUC de agosto de 2025. [Portal de Dados Abertos do MMA](https://dados.mma.gov.br/dataset/unidadesdeconservacao/resource/6ba9a557-87e8-4882-acb7-b3e0f0ea192d)
+- Áreas prioritárias por bioma e Zona Costeira e Marinha, 2ª atualização. [Portal de Dados Abertos do MMA](https://dados.mma.gov.br/dataset/areas_prioritarias)
+
 ### Validacao por coordenada
 
 - Consulta de latitude e longitude informadas pelo usuario.

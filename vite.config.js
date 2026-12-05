@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { Agent } from 'node:https'
+import { rootCertificates } from 'node:tls'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -34,6 +37,10 @@ const funaiProxy = {
   target: 'https://geoserver.funai.gov.br',
   changeOrigin: true,
   secure: true,
+  // O GeoServer da FUNAI não envia a CA intermediária na cadeia TLS.
+  agent: new Agent({
+    ca: [...rootCertificates, readFileSync(new URL('./certs/sectigo-ov-r36.pem', import.meta.url))],
+  }),
   rewrite: (path) => path.replace(/^\/funai-wms/, '/geoserver/Funai/wms'),
 }
 

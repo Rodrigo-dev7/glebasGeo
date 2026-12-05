@@ -3,9 +3,10 @@
  * Mapa interativo com poligonos, vertices e destaque das criticas SICOR.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleMarker, MapContainer, Pane, Polyline, Popup, TileLayer, WMSTileLayer, useMap } from 'react-leaflet'
+import { CircleMarker, MapContainer, Pane, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import Legend from './Legend'
+import TerritorialLayer from './TerritorialLayer'
 import { getEditableCoordinates } from '../services/featureGeometryService'
 import { calculatePolygonAreaHectares } from '../services/glebaEnrichmentService'
 
@@ -18,9 +19,10 @@ const BASEMAPS = {
   dark: {
     key: 'dark',
     label: 'Mapa',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    className: 'basemap-tiles--dark',
+    maxNativeZoom: 19,
     maxZoom: 20,
   },
   satellite: {
@@ -185,6 +187,7 @@ const FUNAI_TERRAS_INDIGENAS_WMS_LAYER = {
   title: 'Terras Indigenas - FUNAI',
   url: FUNAI_WMS_URL,
   proxyUrl: FUNAI_WMS_PROXY_URL,
+  proxyTiles: true,
   attribution: 'FUNAI',
   opacity: 0.64,
   legend: FUNAI_TI_LEGEND,
@@ -1166,7 +1169,7 @@ function isLocalhostRuntime() {
   return ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
 }
 
-function getIcmbioFeatureInfoBaseUrl(activeLayer) {
+function getIcmbioWmsUrl(activeLayer) {
   if (isLocalhostRuntime()) {
     return activeLayer?.proxyUrl || ICMBIO_WMS_PROXY_URL
   }
@@ -1221,7 +1224,7 @@ function buildIcmbioFeatureInfoUrl(map, latlng, activeLayer) {
     params.set('Y', String(clickPoint.y))
   }
 
-  return `${getIcmbioFeatureInfoBaseUrl(activeLayer)}?${params.toString()}`
+  return `${getIcmbioWmsUrl(activeLayer)}?${params.toString()}`
 }
 
 function normalizeIcmbioLayerName(value) {
@@ -4075,7 +4078,7 @@ function IconLayerStack() {
   )
 }
 
-function IcmbioLayerControl({ activeLayerKeys = [], isCollapsed, onChange, onToggleCollapsed }) {
+function IcmbioLayerControl({ activeLayerKeys = [], layerStatuses, isCollapsed, onChange, onToggleCollapsed }) {
   const activeLayerKeySet = useMemo(
     () => new Set(activeLayerKeys),
     [activeLayerKeys]
@@ -4164,6 +4167,7 @@ function IcmbioLayerControl({ activeLayerKeys = [], isCollapsed, onChange, onTog
                   if (!layer) return null
 
                   const isActive = activeLayerKeySet.has(item.layerKey)
+                  const status = isActive ? layerStatuses[item.layerKey]?.label : null
 
                   return (
                     <button
@@ -4180,7 +4184,10 @@ function IcmbioLayerControl({ activeLayerKeys = [], isCollapsed, onChange, onTog
                           style={{ background: item.swatch }}
                           aria-hidden="true"
                         />
-                        <span>{item.label}</span>
+                        <span>
+                          {item.label}
+                          {status && <small className="icmbio-layer-control__status">{status}</small>}
+                        </span>
                       </span>
                       <span className="icmbio-layer-control__switch" aria-hidden="true">
                         <span className="icmbio-layer-control__switch-thumb" />
@@ -4302,6 +4309,7 @@ export default function MapView({
   const [draggingFeatureId, setDraggingFeatureId] = useState(null)
   const [activeBasemap, setActiveBasemap] = useState('satellite')
   const [activeIcmbioLayerKeys, setActiveIcmbioLayerKeys] = useState([])
+  const [territorialLayerStatuses, setTerritorialLayerStatuses] = useState({})
   const [isIcmbioControlCollapsed, setIsIcmbioControlCollapsed] = useState(true)
   const [satelliteSourceIndex, setSatelliteSourceIndex] = useState(0)
   const [requestedVertexActivation, setRequestedVertexActivation] = useState(null)
@@ -4327,11 +4335,19 @@ export default function MapView({
     () => activeIcmbioLayerKeys.map((layerKey) => ICMBIO_WMS_LAYER_MAP.get(layerKey)).filter(Boolean),
     [activeIcmbioLayerKeys]
   )
-  const activeIcmbioWmsLayers = activeIcmbioLayers
-  const activeIcmbioFeatureInfoLayer = useMemo(
-    () => activeIcmbioWmsLayers[activeIcmbioWmsLayers.length - 1] || null,
-    [activeIcmbioWmsLayers]
+  const activeIcmbioFeatureInfoLayer = activeIcmbioLayers.findLast(
+    (layer) => territorialLayerStatuses[layer.key]?.mode === 'online'
   )
+  const territorialRenderer = useMemo(() => L.canvas({ pane: 'icmbio-wms' }), [])
+  const handleTerritorialLayerStatus = useCallback((key, status) => {
+    setTerritorialLayerStatuses((current) => {
+      if (current[key]?.mode === status?.mode) return current
+      const next = { ...current }
+      if (status) next[key] = status
+      else delete next[key]
+      return next
+    })
+  }, [])
   const hasActiveIcmbioLayer = activeIcmbioLayers.length > 0
   const carReferenceMapGeojson = useMemo(
     () => buildCarReferenceMapGeojson(carReferenceDatasets),
@@ -4491,6 +4507,7 @@ export default function MapView({
       />
       <IcmbioLayerControl
         activeLayerKeys={activeIcmbioLayerKeys}
+        layerStatuses={territorialLayerStatuses}
         isCollapsed={isIcmbioControlCollapsed}
         onChange={handleIcmbioLayerChange}
         onToggleCollapsed={handleIcmbioControlToggle}
@@ -4521,7 +4538,9 @@ export default function MapView({
             key={`${activeBasemap}-${currentBasemap.key}`}
             attribution={currentBasemap.attribution}
             url={currentBasemap.url}
-            subdomains={currentBasemap.subdomains}
+            className={currentBasemap.className}
+            subdomains={currentBasemap.subdomains ?? 'abc'}
+            maxNativeZoom={currentBasemap.maxNativeZoom}
             maxZoom={currentBasemap.maxZoom}
             eventHandlers={{
               tileerror: handleTileError,
@@ -4540,21 +4559,15 @@ export default function MapView({
           />
         )}
 
-        {activeIcmbioWmsLayers.map((activeIcmbioLayer) => (
-          <WMSTileLayer
-            key={`${activeIcmbioLayer.key}-${territorialMapRevealKey}`}
-            url={activeIcmbioLayer.url || ICMBIO_WMS_URL}
-            layers={activeIcmbioLayer.layers}
-            styles={activeIcmbioLayer.styles || ''}
-            format="image/png"
-            transparent={true}
-            version={activeIcmbioLayer.version || '1.3.0'}
-            crs={activeIcmbioLayer.crs}
-            opacity={activeIcmbioLayer.opacity}
-            className="icmbio-wms-tiles"
-            pane="icmbio-wms"
-            maxZoom={20}
-            attribution={activeIcmbioLayer.attribution || 'ICMBio / INDE'}
+        {activeIcmbioLayers.map((layer) => (
+          <TerritorialLayer
+            key={layer.key}
+            layer={layer}
+            url={layer.proxyTiles ? getIcmbioWmsUrl(layer) : layer.url || ICMBIO_WMS_URL}
+            renderer={territorialRenderer}
+            onStatusChange={handleTerritorialLayerStatus}
+            getPopupMarkup={icmbioFeatureInfoPopupMarkup}
+            popupOptions={ICMBIO_FEATURE_INFO_POPUP_OPTIONS}
           />
         ))}
 

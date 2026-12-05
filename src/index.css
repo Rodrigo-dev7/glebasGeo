@@ -2747,6 +2747,10 @@ body.is-resizing-sidebar .map-area {
   mix-blend-mode: soft-light;
 }
 
+.basemap-tiles--dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.65);
+}
+
 .map-wrapper--icmbio .leaflet-tile-pane img {
   filter: saturate(0.92) contrast(1.04) brightness(0.9);
 }
@@ -7586,11 +7590,19 @@ input:focus-visible,
   min-width: 0;
 }
 
-.icmbio-layer-control__switch-label span:last-child {
+.icmbio-layer-control__switch-label > span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.icmbio-layer-control__status {
+  display: block;
+  margin-top: 2px;
+  color: #a8bbd0;
+  font-size: 0.85em;
+  font-weight: 500;
 }
 
 .icmbio-layer-control__swatch {
