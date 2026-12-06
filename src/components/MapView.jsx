@@ -61,6 +61,7 @@ const IBGE_WMS_PROXY_URL = '/ibge-wms'
 const FUNAI_WMS_URL = 'https://geoserver.funai.gov.br/geoserver/Funai/wms'
 const FUNAI_WMS_PROXY_URL = '/funai-wms'
 const ICMBIO_FEATURE_INFO_EVENT = 'icmbiofeatureinfo'
+const FEATURE_INFO_TIMEOUT_MS = 7000
 
 const ICMBIO_UC_LEGEND = [
   { label: 'Protecao Integral', color: '#b9f34a', borderColor: '#3d5b1c' },
@@ -187,7 +188,6 @@ const FUNAI_TERRAS_INDIGENAS_WMS_LAYER = {
   title: 'Terras Indigenas - FUNAI',
   url: FUNAI_WMS_URL,
   proxyUrl: FUNAI_WMS_PROXY_URL,
-  proxyTiles: true,
   attribution: 'FUNAI',
   opacity: 0.64,
   legend: FUNAI_TI_LEGEND,
@@ -603,7 +603,7 @@ function IcmbioFeatureInfoHandler({ activeLayer }) {
           buildIcmbioFeatureInfoUrl(map, latlng, activeLayer),
           {
             credentials: 'omit',
-            signal: abortController.signal,
+            signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(FEATURE_INFO_TIMEOUT_MS)]),
           }
         )
 
@@ -626,7 +626,10 @@ function IcmbioFeatureInfoHandler({ activeLayer }) {
           return
         }
 
-        popup.setContent(icmbioFeatureInfoErrorMarkup(activeLayer, error?.message))
+        const message = error?.name === 'TimeoutError'
+          ? 'O serviço público demorou a responder. Tente novamente.'
+          : error?.message
+        popup.setContent(icmbioFeatureInfoErrorMarkup(activeLayer, message))
         popup.update()
       }
     }
@@ -1182,9 +1185,11 @@ function getFeatureInfoSourceLabel(activeLayer) {
 }
 
 function buildIcmbioFeatureInfoUrl(map, latlng, activeLayer) {
-  const size = map.getSize()
-  const clickPoint = map.latLngToContainerPoint(latlng).round()
-  const bounds = map.getBounds()
+  const radius = 32
+  const size = 2 * radius + 1
+  const clickPoint = map.latLngToContainerPoint(latlng)
+  const southWestLatLng = map.containerPointToLatLng(clickPoint.add([-radius - 0.5, radius + 0.5]))
+  const northEastLatLng = map.containerPointToLatLng(clickPoint.add([radius + 0.5, -radius - 0.5]))
   const version = activeLayer?.featureInfoVersion || activeLayer?.version || '1.3.0'
   const crs = activeLayer?.featureInfoCrs || activeLayer?.crs || map.options.crs || L.CRS.EPSG3857
   const crsCode =
@@ -1192,10 +1197,10 @@ function buildIcmbioFeatureInfoUrl(map, latlng, activeLayer) {
     activeLayer?.crsCode ||
     (crs === L.CRS.EPSG4326 ? 'EPSG:4326' : 'EPSG:3857')
   const bbox = crs === L.CRS.EPSG4326
-    ? [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].join(',')
+    ? [southWestLatLng.lng, southWestLatLng.lat, northEastLatLng.lng, northEastLatLng.lat].join(',')
     : (() => {
-        const southWest = crs.project(bounds.getSouthWest())
-        const northEast = crs.project(bounds.getNorthEast())
+        const southWest = crs.project(southWestLatLng)
+        const northEast = crs.project(northEastLatLng)
         return [southWest.x, southWest.y, northEast.x, northEast.y].join(',')
       })()
   const params = new URLSearchParams({
@@ -1210,18 +1215,18 @@ function buildIcmbioFeatureInfoUrl(map, latlng, activeLayer) {
     INFO_FORMAT: 'application/json',
     FEATURE_COUNT: String(ICMBIO_FEATURE_INFO_FEATURE_LIMIT),
     BBOX: bbox,
-    WIDTH: String(Math.round(size.x)),
-    HEIGHT: String(Math.round(size.y)),
+    WIDTH: String(size),
+    HEIGHT: String(size),
   })
 
   if (version === '1.3.0') {
     params.set('CRS', crsCode)
-    params.set('I', String(clickPoint.x))
-    params.set('J', String(clickPoint.y))
+    params.set('I', String(radius))
+    params.set('J', String(radius))
   } else {
     params.set('SRS', crsCode)
-    params.set('X', String(clickPoint.x))
-    params.set('Y', String(clickPoint.y))
+    params.set('X', String(radius))
+    params.set('Y', String(radius))
   }
 
   return `${getIcmbioWmsUrl(activeLayer)}?${params.toString()}`
@@ -4341,7 +4346,7 @@ export default function MapView({
   const territorialRenderer = useMemo(() => L.canvas({ pane: 'icmbio-wms' }), [])
   const handleTerritorialLayerStatus = useCallback((key, status) => {
     setTerritorialLayerStatuses((current) => {
-      if (current[key]?.mode === status?.mode) return current
+      if (current[key]?.mode === status?.mode && current[key]?.label === status?.label) return current
       const next = { ...current }
       if (status) next[key] = status
       else delete next[key]
@@ -4563,7 +4568,7 @@ export default function MapView({
           <TerritorialLayer
             key={layer.key}
             layer={layer}
-            url={layer.proxyTiles ? getIcmbioWmsUrl(layer) : layer.url || ICMBIO_WMS_URL}
+            url={getIcmbioWmsUrl(layer)}
             renderer={territorialRenderer}
             onStatusChange={handleTerritorialLayerStatus}
             getPopupMarkup={icmbioFeatureInfoPopupMarkup}

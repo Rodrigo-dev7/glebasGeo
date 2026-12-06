@@ -104,13 +104,15 @@ O painel **Analise Territorial** permite ativar camadas de apoio para leitura am
 - Biomas IBGE.
 - Camadas por bioma: Caatinga, Cerrado/Pantanal, Mata Atlantica, Amazonia e Zona Costeira.
 
-As camadas WMS permitem consulta por clique quando o servico publica `GetFeatureInfo`. A camada Reservas Brasil usa WMS do CNUC/MMA para exibir as unidades de conservacao em escala nacional sem carregar a base vetorial inteira no navegador.
+O painel abre primeiro as bases de visualização em `public/analise-territorial/` quando disponíveis e indica a fonte ao lado da camada. Um Web Worker descompacta e mantém essas bases em memória enquanto o mapa recebe apenas as feições que intersectam a área visível e seu entorno. O clique em uma feição local abre seus atributos.
 
-Quando o WMS do ICMBio ou do MMA falha, o painel usa as bases de visualização em `public/analise-territorial/` e indica a origem local ao lado da camada. Os arquivos GeoJSON compactados foram derivados dos shapefiles oficiais abaixo. As geometrias são simplificadas para o mapa e a validação de sobreposição do CAR continua consultando o WFS.
+Os serviços públicos WMS atendem as camadas sem base local e servem de alternativa se um arquivo local falhar. Nos serviços que publicam `GetFeatureInfo`, a consulta por clique solicita uma pequena área ao redor do ponto selecionado. As geometrias locais são simplificadas para exibição. A validação de sobreposição do CAR usa o WFS.
 
 - Embargos ICMBio e UCs federais de 18/11/2026. [Dados geoespaciais do ICMBio](https://www.gov.br/icmbio/pt-br/dados-icmbio/dados_geoespaciais/mapa-tematico-e-dados-geoestatisticos-das-unidades-de-conservacao-federais/mapa-tematico-e-dados-geoestatisticos-das-unidades-de-conservacao-federais)
-- Reservas Brasil, polígonos do CNUC de agosto de 2025. [Portal de Dados Abertos do MMA](https://dados.mma.gov.br/dataset/unidadesdeconservacao/resource/6ba9a557-87e8-4882-acb7-b3e0f0ea192d)
+- Reservas Brasil, exportação KML do CNUC recebida em 06/12/2026. [Mapa público do CNUC](https://cnuc.mma.gov.br/map)
 - Áreas prioritárias por bioma e Zona Costeira e Marinha, 2ª atualização. [Portal de Dados Abertos do MMA](https://dados.mma.gov.br/dataset/areas_prioritarias)
+
+Para atualizar a camada Reservas Brasil a partir de um novo ZIP exportado pelo CNUC, execute `python scripts/update-cnuc-map.py caminho/ucs.zip`.
 
 ### Validacao por coordenada
 
